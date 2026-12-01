@@ -23,7 +23,7 @@ namespace GameRuleEditor.Windows
         private ScrollView actorScrollView;
         private List<VisualElement> actorItems = new List<VisualElement>();
         private Label actorCountLabel;
-        private const string PendingPlayProjectKey = "GameRule.PendingPlayGenerationProject";
+        private const string PendingPlayProjectKey = Loader.PendingPlayProjectKey;
 
         [InitializeOnLoadMethod]
         private static void InitializePendingPlayGeneration()
@@ -44,12 +44,12 @@ namespace GameRuleEditor.Windows
             try
             {
                 // Persist the request across any domain reload caused by cancelling Play.
-                EditorPrefs.SetBool("GameRule_AutoPlayAfterGenerate", true);
+                SessionState.SetBool("GameRule_AutoPlayAfterGenerate", true);
                 GameRuleLayoutManager.GetOrCreateController(ctx).GenerateScene();
             }
             catch (System.Exception ex)
             {
-                EditorPrefs.DeleteKey("GameRule_AutoPlayAfterGenerate");
+                Loader.CancelAutomaticPlay();
                 Debug.LogError($"Failed to generate scene before Play: {ex.Message}");
             }
         }
@@ -106,6 +106,8 @@ namespace GameRuleEditor.Windows
             // Auto-generate scene before entering Play mode
             if (state == PlayModeStateChange.ExitingEditMode)
             {
+                bool resumingGeneratedPlay = SessionState.GetBool(Loader.ResumingPlayKey, false);
+                SessionState.EraseBool(Loader.ResumingPlayKey);
                 if (context?.currentProject != null && controller != null)
                 {
                     // Apply the project soundtrack even when the existing scene can be
@@ -128,6 +130,14 @@ namespace GameRuleEditor.Windows
                     if (sceneAlreadyGenerated)
                     {
                         // Scene already matches — just play, no regeneration needed
+                        return;
+                    }
+
+                    if (resumingGeneratedPlay)
+                    {
+                        Loader.CancelAutomaticPlay();
+                        EditorApplication.isPlaying = false;
+                        Debug.LogError("Cannot start Play: the generated GameRule scene is incomplete or no longer matches the project. Automatic regeneration was stopped to avoid a compilation loop.");
                         return;
                     }
 
@@ -674,8 +684,8 @@ namespace GameRuleEditor.Windows
             if (actorIndex < 0 || actorIndex >= context.currentProject.actors.Count) return null;
 
             var actorName = context.currentProject.actors[actorIndex].ActorName;
-            return Resources.FindObjectsOfTypeAll<GameObject>()
-                .FirstOrDefault(g => g.name == actorName && !EditorUtility.IsPersistent(g));
+            return EditorSceneManager.GetActiveScene().GetRootGameObjects()
+                .FirstOrDefault(g => g.name == actorName);
         }
 
         private void UpdateItemOpacity(VisualElement item, ActorJson actor)

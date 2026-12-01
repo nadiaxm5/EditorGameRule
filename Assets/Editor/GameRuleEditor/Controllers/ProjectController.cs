@@ -155,7 +155,7 @@ namespace GameRuleEditor.Controllers
             SaveProject();
 
             // A New Project operation must never inherit a pending auto-play request.
-            EditorPrefs.DeleteKey("GameRule_AutoPlayAfterGenerate");
+            Loader.CancelAutomaticPlay();
             GenerateScene();
             return true;
         }
@@ -195,7 +195,7 @@ namespace GameRuleEditor.Controllers
                 throw;
             }
 
-            EditorPrefs.DeleteKey("GameRule_AutoPlayAfterGenerate");
+            Loader.CancelAutomaticPlay();
             LoadProject(duplicate);
             GenerateScene();
             return true;
@@ -223,7 +223,7 @@ namespace GameRuleEditor.Controllers
             if (project == null || !ConfirmLeaveProject()) return false;
 
             // An Open Project operation must never inherit a pending auto-play request.
-            EditorPrefs.DeleteKey("GameRule_AutoPlayAfterGenerate");
+            Loader.CancelAutomaticPlay();
             LoadProject(project);
             GenerateScene();
             return true;
@@ -269,7 +269,7 @@ namespace GameRuleEditor.Controllers
                 AssetDatabase.CreateAsset(project, savePath);
                 LoadProject(project);
                 SaveProject();
-                EditorPrefs.DeleteKey("GameRule_AutoPlayAfterGenerate");
+                Loader.CancelAutomaticPlay();
                 GenerateScene();
             }
             finally
@@ -361,7 +361,7 @@ namespace GameRuleEditor.Controllers
         public bool CloseProject()
         {
             if (!ConfirmLeaveProject()) return false;
-            EditorPrefs.DeleteKey("GameRule_AutoPlayAfterGenerate");
+            Loader.CancelAutomaticPlay();
             context.Clear();
             EditorUtility.SetDirty(context);
             AssetDatabase.SaveAssetIfDirty(context);
@@ -470,7 +470,7 @@ namespace GameRuleEditor.Controllers
         public bool MatchesGeneratedScene()
         {
             var project = context.currentProject;
-            if (project == null || EditorPrefs.GetBool("GameRule_PendingScriptAttach", false)) return false;
+            if (project == null || SessionState.GetBool("GameRule_PendingScriptAttach", false)) return false;
             string guid = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(project));
             return !string.IsNullOrEmpty(guid)
                 && SessionState.GetString(GeneratedProjectKey, "") == guid

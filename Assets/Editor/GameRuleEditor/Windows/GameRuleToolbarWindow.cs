@@ -243,8 +243,13 @@ namespace GameRuleEditor.Windows
             if (context?.currentProject == null || controller == null) return;
             
             // Set flag so that after scripts compile, we auto-play
-            EditorPrefs.SetBool("GameRule_AutoPlayAfterGenerate", true);
-            controller.GenerateScene();
+            SessionState.SetBool("GameRule_AutoPlayAfterGenerate", true);
+            try { controller.GenerateScene(); }
+            catch
+            {
+                Loader.CancelAutomaticPlay();
+                throw;
+            }
         }
     }
 }
