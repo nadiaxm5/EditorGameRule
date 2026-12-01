@@ -10,31 +10,48 @@ using static PlasticPipe.PlasticProtocol.Messages.Serialization.ItemHandlerMessa
 
 public static class Loader
 {
+    internal const string PendingPlayProjectKey = "GameRule.PendingPlayGenerationProject";
+    internal const string ResumingPlayKey = "GameRule.ResumingGeneratedPlay";
+
     [InitializeOnLoadMethod]
     private static void InitializeAutomaticPlay()
     {
+        // Legacy preferences survived closing Unity (and were shared by other projects).
+        // Generation requests only belong to the current Editor session.
+        EditorPrefs.DeleteKey("GameRule_AutoPlayAfterGenerate");
+        EditorPrefs.DeleteKey("GameRule_PendingScriptAttach");
+        EditorPrefs.DeleteKey("GameRule_ScriptAttachRetries");
         EditorApplication.update -= ContinueAutomaticPlay;
         EditorApplication.update += ContinueAutomaticPlay;
     }
 
     private static void ContinueAutomaticPlay()
     {
-        if (!EditorPrefs.GetBool("GameRule_AutoPlayAfterGenerate", false)) return;
+        if (!SessionState.GetBool("GameRule_AutoPlayAfterGenerate", false)) return;
         if (EditorApplication.isPlaying)
         {
-            EditorPrefs.DeleteKey("GameRule_AutoPlayAfterGenerate");
+            CancelAutomaticPlay();
             return;
         }
         if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling ||
-            EditorApplication.isUpdating || EditorPrefs.GetBool("GameRule_PendingScriptAttach", false) ||
-            !string.IsNullOrEmpty(SessionState.GetString("GameRule.PendingPlayGenerationProject", ""))) return;
+            EditorApplication.isUpdating || SessionState.GetBool("GameRule_PendingScriptAttach", false) ||
+            !string.IsNullOrEmpty(SessionState.GetString(PendingPlayProjectKey, ""))) return;
         if (EditorUtility.scriptCompilationFailed)
         {
-            EditorPrefs.DeleteKey("GameRule_AutoPlayAfterGenerate");
+            CancelAutomaticPlay();
             return;
         }
-        // Keep the request until Play really starts; a delayCall can be lost on reload.
+        // Consume once: a cancelled/invalid resume must not retry on every Editor update.
+        SessionState.EraseBool("GameRule_AutoPlayAfterGenerate");
+        SessionState.SetBool(ResumingPlayKey, true);
         EditorApplication.isPlaying = true;
+    }
+
+    internal static void CancelAutomaticPlay()
+    {
+        SessionState.EraseBool("GameRule_AutoPlayAfterGenerate");
+        SessionState.EraseBool(ResumingPlayKey);
+        SessionState.EraseString(PendingPlayProjectKey);
     }
 
     private static readonly string[] DefaultGameRuleTags =
@@ -235,8 +252,8 @@ public static class Loader
         Scripts.Create(scene.Cast);
 
         // Save a flag indicating we need to attach scripts after compilation finishes
-        EditorPrefs.SetBool("GameRule_PendingScriptAttach", true);
-        EditorPrefs.SetInt("GameRule_ScriptAttachRetries", 0);
+        SessionState.SetBool("GameRule_PendingScriptAttach", true);
+        SessionState.SetInt("GameRule_ScriptAttachRetries", 0);
 
         // A prefab/scene-only edit may leave identical C# source. Still run the reload
         // callback that attaches scripts to the freshly instantiated scene and resumes Play.
@@ -250,9 +267,9 @@ public static class Loader
     private static void OnScriptsReloaded()
     {
         // Check if this script compilation was triggered by the Generate Scene button
-        if (!EditorPrefs.GetBool("GameRule_PendingScriptAttach", false)) return;
+        if (!SessionState.GetBool("GameRule_PendingScriptAttach", false)) return;
 
-        int retries = EditorPrefs.GetInt("GameRule_ScriptAttachRetries", 0);
+        int retries = SessionState.GetInt("GameRule_ScriptAttachRetries", 0);
 
         var scripts = Resources.LoadAll<MonoScript>("Scripts");
         int attachedCount = 0;
@@ -279,15 +296,15 @@ public static class Loader
         // Only clear the flag once all scripts resolved or we've retried enough
         if (pendingCount == 0 || retries >= 3)
         {
-            EditorPrefs.DeleteKey("GameRule_PendingScriptAttach");
-            EditorPrefs.DeleteKey("GameRule_ScriptAttachRetries");
+            SessionState.EraseBool("GameRule_PendingScriptAttach");
+            SessionState.EraseInt("GameRule_ScriptAttachRetries");
 
             // ContinueAutomaticPlay resumes the persisted request once import/reload is idle.
         }
         else
         {
             // Keep the flag — scripts haven't compiled yet, wait for next domain reload
-            EditorPrefs.SetInt("GameRule_ScriptAttachRetries", retries + 1);
+            SessionState.SetInt("GameRule_ScriptAttachRetries", retries + 1);
         }
     }
 
@@ -297,22 +314,9 @@ public static class Loader
     /// </summary>
     private static GameObject FindGameObjectByName(string name)
     {
-        // First try the fast path (active objects)
-        GameObject obj = GameObject.Find(name);
-        if (obj != null) return obj;
-
-        // Search all root objects in loaded scenes (includes inactive)
-        for (int i = 0; i < UnityEngine.SceneManagement.SceneManager.sceneCount; i++)
-        {
-            var scene = UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
-            if (!scene.isLoaded) continue;
-
-            foreach (var rootObj in scene.GetRootGameObjects())
-            {
-                if (rootObj.name == name)
-                    return rootObj;
-            }
-        }
-        return null;
+        // Actors created by LoadPrefabs are scene roots. A prefab child can share an
+        // actor name (e.g. Player), but must never receive that actor's generated script.
+        return EditorSceneManager.GetActiveScene().GetRootGameObjects()
+            .FirstOrDefault(obj => obj.name == name);
     }
 }
