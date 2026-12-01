@@ -13,25 +13,27 @@ public class GameManager : MonoBehaviour
     private Quaternion previousCameraRotation;
     private Quaternion currentCameraRotation;
 
-    private static readonly string[] ActorOrder = new string[] { "House", "End", "Won", "Caught", "John", "Gargoyle1", "Gargoyle2", "Ghost1", "Ghost2", "Ghost3", "Ghost4" };
+    private static readonly string[] ActorOrder = new string[] { "LightingReflection", "Environment", "Player", "Hellephant", "ZomBear", "ZomBunny", "HellephantSpawner", "ZomBearSpawner", "ZomBunnySpawner", "HellephantDead", "ZomBearDead", "ZomBunnyDead", "Bullet", "ShotLight", "Laser", "DamageCanvas", "HUDCanvas", "GameOver" };
 
-    public string GameName = "JOHN_LEMON Copy";
+    public string GameName = "SURVIVAL_SHOOTER";
     public Vector2 ScreenResolution = new Vector2(1920f, 1080f);
-    public Vector3 CameraPosition = new Vector3(-9.8f, 5.6f, -8.8f);
-    public Vector3 CameraRotation = new Vector3(45f, 0f, 0f);
-    public Vector3 SunPosition = new Vector3(0f, 3f, 0f);
-    public Vector3 SunRotation = new Vector3(30f, 20f, 0f);
-    public Color SunColor = new Color32(225, 240, 250, 255);
+    public Vector3 CameraPosition = new Vector3(0f, 5.49f, -7f);
+    public Vector3 CameraRotation = new Vector3(30f, 0f, 0f);
+    public Vector3 SunPosition = new Vector3(3.3899f, 10.902f, -5.8255f);
+    public Vector3 SunRotation = new Vector3(22.704f, 65.875f, -175.012f);
+    public Color SunColor = new Color32(195, 184, 255, 255);
     public Color SunAmbientColor = new Color32(170, 180, 200, 255);
     public Color BackgroundColor = new Color32(0, 0, 0, 255);
     public Vector3 Gravity = new Vector3(0f, -9.81f, 0f);
-    public string SoundTrack = "Assets/Resources/Audio/Originals/SFXGhostMove.wav";
+    public string SoundTrack = "Assets/Resources/Audio/Originals/Music/BackgroundMusic.mp3";
     public float FPS { get; private set; }
     public float Time { get; private set; }
     public float DeltaTime { get; private set; }
     public Vector3 Mouse = Vector3.zero;
     public Vector3 MouseWorld = Vector3.zero;
 
+    // Custom Global Variables
+    public float Score = 0f;
     void Start()
     {
         if (Instance == null)
@@ -157,6 +159,7 @@ public class GameManager : MonoBehaviour
             mainCamera.transform.position = CameraPosition;
             mainCamera.transform.eulerAngles = CameraRotation;
             mainCamera.backgroundColor = BackgroundColor;
+            mainCamera.clearFlags = CameraClearFlags.SolidColor;
         }
     }
 
@@ -172,6 +175,7 @@ public class GameManager : MonoBehaviour
         mainCamera.transform.position = Vector3.Lerp(previousCameraPosition, currentCameraPosition, alpha);
         mainCamera.transform.rotation = Quaternion.Slerp(previousCameraRotation, currentCameraRotation, alpha);
         mainCamera.backgroundColor = BackgroundColor;
+        mainCamera.clearFlags = CameraClearFlags.SolidColor;
     }
 
     private void ApplySunSettings()
